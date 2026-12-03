@@ -1,0 +1,92 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --obsidian: #08090c;
+  --panel: #0d0f14;
+  --elev: #12151d;
+  --line: #1c202b;
+  --line-soft: #141821;
+  --amber: #ffb300;
+  --amber-dim: #8c6a00;
+  --term: #35d6e6;
+  --up: #00d26a;
+  --down: #ff3b30;
+  --ink-hi: #e8eaf0;
+  --ink-mid: #9aa3b2;
+  --ink-low: #5c667a;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--obsidian);
+  color: var(--ink-hi);
+  font-family: "IBM Plex Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  overflow: hidden;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #232836;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #2e3448;
+}
+
+@keyframes tape-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+.tape {
+  animation: tape-scroll 60s linear infinite;
+}
+.tape:hover {
+  animation-play-state: paused;
+}
+
+@keyframes pulse-dot {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+.live-dot {
+  animation: pulse-dot 1.6s ease-in-out infinite;
+}
+
+@keyframes blink-caret {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+.caret {
+  animation: blink-caret 1.1s steps(1) infinite;
+}
