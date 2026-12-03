@@ -14,7 +14,7 @@ interface NewsItem {
 /** NEWS — company headlines (Finnhub, yfinance fallback). */
 export default function NewsPanel() {
   const symbol = useTerminal((s) => s.symbol);
-  const { data, meta, error, loading } = useApi<{ items: NewsItem[]}>(
+  const { data, meta, error, loading } = useApi<{ items: NewsItem[] }>(
     `/news?symbol=${symbol}&limit=16`,
     60000,
   );

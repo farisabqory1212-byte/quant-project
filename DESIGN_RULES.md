@@ -32,7 +32,7 @@ If a screenshot of this app could be mistaken for a generic admin template, the 
 ### 2.1 Palette — obsidian / amber / cyan
 
 | Token | Hex | Use |
-| --- | --- |
+| --- | --- | --- |
 | `obsidian` | `#08090C` | App background. Near-black, blue-cold. |
 | `obsidian-panel` | `#0D0F14` | Panel background. |
 | `obsidian-elev` | `#12151D` | Elevated surface (tabs, active rows, dropdowns). |

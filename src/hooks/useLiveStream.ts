@@ -3,7 +3,7 @@ import { Tick, useTerminal } from "../store/terminal";
 
 interface StreamMessage {
   type: "snapshot" | "tick";
-  data: Record<string, Omit<Tick, "source"> & { source?: string };
+  data: Record<string, Omit<Tick, "source"> & { source?: string }>;
 }
 
 /**

@@ -78,7 +78,7 @@ export default function ScreenerPanel({ query }: { query?: string }) {
         <select
           value={sector}
           onChange={(e) => setSector(e.target.value)}
-          className="border border-obsidian-line bg-obsidian px-1 py-0.5 text-xs text-ink-hi outline-none focus:border-term/60"
+          className="border border-obsidian-line bg-obsidian px-1.5 py-0.5 text-xs text-ink-hi outline-none focus:border-term/60"
         >
           {SECTORS.map((s) => (
             <option key={s} value={s}>{s || "ALL SECTORS"}</option>

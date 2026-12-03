@@ -36,7 +36,7 @@ export default function MacroPanel() {
           target="_blank"
           rel="noreferrer"
         >
-          fredaccount.stlouisfed.org
+          fredaccount.stlouisfed.org/apikeys
         </a>
         , then set <span className="num text-ink-hi">FRED_API_KEY=…</span> in{" "}
         <span className="num text-ink-hi">backend/.env</span> and restart the API.

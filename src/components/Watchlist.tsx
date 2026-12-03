@@ -21,7 +21,7 @@ export default function Watchlist() {
     const poll = async () => {
       if (!watchlist.length) return;
       try {
-        const r = await api.get<{ quotes: Record<string, Quote>}>(
+        const r = await api.get<{ quotes: Record<string, Quote> }>(
           `/quote?symbols=${watchlist.join(",")}`,
         );
         if (alive) setQuotes(r.data.quotes ?? {});
@@ -96,7 +96,7 @@ export default function Watchlist() {
                   active ? "bg-obsidian-elev text-amber" : "text-ink-hi hover:bg-obsidian-elev/60"
                 }`}
               >
-                <span className={`w-20 shrink-0 truncate ${active ? "text-amber" : "text-term"}">
+                <span className={`w-20 shrink-0 truncate ${active ? "text-amber" : "text-term"}`}>
                   {row.sym}
                 </span>
                 <span className="num flex-1 text-right">
