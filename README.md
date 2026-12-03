@@ -26,7 +26,7 @@
 | Frontend | Vite · React 18 · TypeScript · Tailwind CSS · **lightweight-charts** (canvas candles) · **@tanstack/react-virtual** · zustand |
 | Backend | Python **FastAPI** · httpx (async) · websockets · stdlib JSON (numpy-aware renderer) |
 | Data (free) | **yfinance** (global equities + IDX `.JK`) · **Finnhub** news (optional key) · **FRED** macro (optional key) · **Binance public WebSocket** (crypto realtime) |
-| Storage | **SQLite (WAL)** app state + **DuckDB** columnar OHLCV for vectorized risk math |
+| Storage | **SQLite (WAL)** app state + OHLCV candle cache (stdlib, Vercel-bundle-safe) |
 | Resilience | **stale-while-revalidate** TTL cache (never block on a rate limit) · single-flight background refresh · rAF-batched WS ticks · lazy-loaded function panels |
 
 ---
@@ -52,7 +52,7 @@ python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
-# one-shot DB initializer: SQLite (WAL) tables + DuckDB ohlcv table
+# one-shot DB initializer: SQLite (WAL) tables (app state + ohlcv cache)
 # + seeds the default watchlist. Safe to re-run.
 python scripts/init_db.py
 
@@ -155,12 +155,12 @@ FastAPI (stdlib json) ───────────────────�
   analytics   numpy/pandas: VaR(hist+param) · CVaR · Sharpe · Sortino · MDD · beta · corr
   providers   yfinance(to_thread, batch) · finnhub · fred · binance-ws hub (auto-reconnect)
       │                                   │
-SQLite (WAL): watchlist/positions      DuckDB: ohlcv columnar store
+SQLite (WAL): watchlist/positions      ohlcv: candle cache table
               settings                 (per symbol+interval partitions)
 ```
 
 **Why it opens instantly:** any row you have looked at before is served from
-memory/SQLite/DuckDB in milliseconds; providers are only touched when the TTL
+memory/SQLite in milliseconds; providers are only touched when the TTL
 expires, and then only in the background while stale data keeps rendering
 (see `DESIGN_RULES.md` §NFR and `PRD.md` §4).
 
@@ -168,7 +168,7 @@ expires, and then only in the background while stale data keeps rendering
 
 | Source | Used for | Free-tier reality | Strategy |
 | --- | --- | --- | --- |
-| yfinance | quotes, candles, fundamentals, IDX `.JK` | unofficial, burst-throttled | batch calls, 15s–6h TTLs, DuckDB persistence |
+| yfinance | quotes, candles, fundamentals, IDX `.JK` | unofficial, burst-throttled | batch calls, 15s–6h TTLs, SQLite persistence |
 | Finnhub | company/market news | 60 req/min (`429` past) | 5-min TTL + yfinance fallback |
 | FRED | macro series (WEI) | free key | 6-h TTL snapshot |
 | Binance WS | crypto + EUR tape | public, auto-reconnect | single combined stream, backoff |
@@ -186,7 +186,7 @@ quant-project/                 # everything at the root -> Vercel-proof
 │   └── index.py           # Vercel Python entrypoint (ASGI -> backend app)
 ├── backend/
 │   ├── requirements.txt
-│   ├── scripts/init_db.py        # SQLite WAL + DuckDB initializer
+│   ├── scripts/init_db.py        # SQLite WAL initializer (app state + ohlcv)
 │   └── app/
 │       ├── main.py               # FastAPI app, lifespan, CORS, timing
 │       ├── config.py  db.py  cache.py  utils.py

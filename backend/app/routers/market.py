@@ -1,9 +1,9 @@
-"""GP - candles with DuckDB persistence.
+"""GP - candles with SQLite persistence.
 
 Serving order per (symbol, range):
 1. SWR memory cache (fresh)          -> instant
-2. DuckDB partition (not stale)      -> instant, zero provider calls
-3. yfinance fetch                    -> persisted to DuckDB, cached
+2. SQLite candle cache (not stale)   -> instant, zero provider calls
+3. yfinance fetch                    -> persisted to SQLite, cached
 """
 import asyncio
 
@@ -46,19 +46,19 @@ async def candles(
     data, state = await cache.get_or_fetch(
         key, lambda: _fetch_candles(symbol, rng), _ttl_for_range(rng)
     )
-    return envelope(data, fresh=(state == "fresh"), provider="yfinance+duckdb")
+    return envelope(data, fresh=(state == "fresh"), provider="yfinance+sqlite")
 
 
 @router.get("/candles/from-store")
 async def candles_from_store(symbol: str, rng: str = "6M"):
-    """DuckDB-only read: what the terminal can show with zero network."""
+    """Store-only read: what the terminal can show with zero network."""
     symbol, rng = symbol.upper(), rng.upper()
     interval = INTERVAL_FOR_RANGE.get(rng, "1d")
     rows = ohlcv_read(symbol, interval)
     if rows is None:
         raise HTTPException(404, f"nothing stored locally for {symbol} {rng}")
     return envelope({"symbol": symbol, "range": rng, "interval": interval, "candles": rows},
-                    fresh=False, provider="duckdb")
+                    fresh=False, provider="sqlite")
 
 
 @router.get("/risk/summary")

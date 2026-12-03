@@ -1,8 +1,13 @@
 """Storage layer.
 
-- SQLite (WAL): application state - watchlist, positions, settings.
-- DuckDB: columnar OHLCV history for vectorized quant computations.
-Both files live under DATA_DIR. Connections are thread-local because
+- SQLite (WAL): application state - watchlist, positions, settings - AND
+  the OHLCV candle cache (table `ohlcv`). Previously OHLCV lived in DuckDB,
+  but duckdb's wheel (~100 MB installed) pushed the Vercel Python function
+  bundle past the 225 MB cap ([LAMBDA_SIZE_EXCEEDED], 268.10 MB > 225 MB),
+  and on the ephemeral serverless filesystem the cache file never survived
+  between invocations anyway. SQLite is stdlib, needs no extra dependency,
+  and the read/write API below is unchanged.
+Files live under DATA_DIR. Connections are thread-local because
 yfinance calls are dispatched to worker threads via asyncio.to_thread.
 """
 import os
@@ -11,7 +16,6 @@ import threading
 import time
 from typing import Iterable, Sequence
 
-import duckdb
 import pandas as pd
 
 from .config import settings
@@ -36,21 +40,18 @@ CREATE TABLE IF NOT EXISTS settings (
     key   TEXT PRIMARY KEY,
     value TEXT
 );
-CREATE INDEX IF NOT EXISTS idx_positions_symbol ON positions(symbol);
-"""
-
-DUCKDB_SCHEMA = """
 CREATE TABLE IF NOT EXISTS ohlcv (
-    symbol   VARCHAR NOT NULL,
-    interval VARCHAR NOT NULL,
-    ts       BIGINT  NOT NULL,
-    open     DOUBLE,
-    high     DOUBLE,
-    low      DOUBLE,
-    close    DOUBLE,
-    volume   DOUBLE,
+    symbol   TEXT    NOT NULL,
+    interval TEXT    NOT NULL,
+    ts       INTEGER NOT NULL,
+    open     REAL,
+    high     REAL,
+    low      REAL,
+    close    REAL,
+    volume   REAL,
     PRIMARY KEY (symbol, interval, ts)
 );
+CREATE INDEX IF NOT EXISTS idx_positions_symbol ON positions(symbol);
 """
 
 
@@ -67,14 +68,6 @@ def sqlite() -> sqlite3.Connection:
         conn.commit()
         _local.sq = conn
     return _local.sq
-
-
-def duck() -> duckdb.DuckDBPyConnection:
-    if getattr(_local, "dk", None) is None:
-        conn = duckdb.connect(os.path.join(settings.data_dir, "market.duckdb"))
-        conn.execute(DUCKDB_SCHEMA)
-        _local.dk = conn
-    return _local.dk
 
 
 # ---------------------------------------------------------------- SQLite ---
@@ -129,7 +122,9 @@ def positions_clear() -> int:
         return cur.rowcount
 
 
-# ----------------------------------------------------------------- DuckDB ---
+# ----------------------------------------------------------------- OHLCV ---
+# Candle cache lives in the same WAL-mode SQLite file as app state. The old
+# DuckDB partition table is replaced by a plain table; the API is identical.
 
 INTERVAL_FOR_RANGE = {
     "1D": "5m", "5D": "15m", "1M": "1h",
@@ -142,51 +137,57 @@ def ohlcv_upsert(symbol: str, interval: str, candles: Sequence[dict]) -> int:
     if not candles:
         return 0
     n = len(candles)
-    df = pd.DataFrame(
-        {
-            "symbol": [symbol] * n,
-            "interval": [interval] * n,
-            "ts": [int(c["time"]) for c in candles],
-            "open": [float(c["open"]) for c in candles],
-            "high": [float(c["high"]) for c in candles],
-            "low": [float(c["low"]) for c in candles],
-            "close": [float(c["close"]) for c in candles],
-            "volume": [float(c["volume"]) for c in candles],
-        }
-    )
+    rows = [
+        (
+            symbol,
+            interval,
+            int(c["time"]),
+            float(c["open"]),
+            float(c["high"]),
+            float(c["low"]),
+            float(c["close"]),
+            float(c["volume"]),
+        )
+        for c in candles
+    ]
     with _write_lock:
-        conn = duck()
-        conn.execute("DELETE FROM ohlcv WHERE symbol = ? AND interval = ?", [symbol, interval])
-        conn.execute("INSERT INTO ohlcv SELECT * FROM df")
+        conn = sqlite()
+        conn.execute("DELETE FROM ohlcv WHERE symbol = ? AND interval = ?", (symbol, interval))
+        conn.executemany(
+            "INSERT INTO ohlcv (symbol, interval, ts, open, high, low, close, volume) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            rows,
+        )
+        conn.commit()
     return n
 
 
 def ohlcv_read(symbol: str, interval: str, max_age_s: int | None = None) -> list[dict] | None:
-    """Return candles from DuckDB, or None when the partition is missing/stale."""
+    """Return candles from the local store, or None when missing/stale."""
     try:
-        df = duck().execute(
+        rows = sqlite().execute(
             "SELECT ts, open, high, low, close, volume FROM ohlcv "
             "WHERE symbol = ? AND interval = ? ORDER BY ts",
-            [symbol, interval],
-        ).fetch_df()
+            (symbol, interval),
+        ).fetchall()
     except Exception:
         return None
-    if df.empty:
+    if not rows:
         return None
     if max_age_s is not None:
-        last_ts = int(df["ts"].iloc[-1])
+        last_ts = int(rows[-1][0])
         if time.time() - last_ts > max_age_s:
             return None
     return [
         {
-            "time": int(r.ts),
-            "open": float(r.open),
-            "high": float(r.high),
-            "low": float(r.low),
-            "close": float(r.close),
-            "volume": float(r.volume),
+            "time": int(r[0]),
+            "open": float(r[1]),
+            "high": float(r[2]),
+            "low": float(r[3]),
+            "close": float(r[4]),
+            "volume": float(r[5]),
         }
-        for r in df.itertuples()
+        for r in rows
     ]
 
 
@@ -196,11 +197,12 @@ def ohlcv_frame(symbols: Iterable[str], interval: str = "1d") -> pd.DataFrame:
     if not syms:
         return pd.DataFrame()
     placeholders = ",".join(["?"] * len(syms))
-    df = duck().execute(
+    rows = sqlite().execute(
         f"SELECT ts, symbol, close FROM ohlcv WHERE interval = ? AND symbol IN ({placeholders}) ORDER BY ts",
         [interval, *syms],
-    ).fetch_df()
-    if df.empty:
+    ).fetchall()
+    if not rows:
         return pd.DataFrame()
+    df = pd.DataFrame(rows, columns=["ts", "symbol", "close"])
     wide = df.pivot_table(index="ts", columns="symbol", values="close")
     return wide.sort_index()

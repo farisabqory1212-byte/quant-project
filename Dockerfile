@@ -19,7 +19,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Minimal OS deps (yfinance/pandas/duckdb ship wheels; no build toolchain needed)
+# Minimal OS deps (yfinance/pandas ship wheels; no build toolchain needed)
 RUN apt-get update && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/*
 

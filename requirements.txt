@@ -13,6 +13,10 @@ httpx>=0.27
 yfinance>=0.2.54
 pandas>=2.2
 numpy>=1.26
-duckdb>=1.1
+# duckdb is intentionally NOT installed: its wheel (~100 MB installed) pushed
+# the Vercel Python function bundle to 268.10 MB, past the 225 MB cap
+# -> [LAMBDA_SIZE_EXCEEDED] even after Vercel's dependency optimization.
+# The OHLCV cache now lives in stdlib SQLite (same WAL file as app state)
+# with an identical API in backend/app/db.py. Do NOT re-add duckdb on Vercel.
 python-dotenv>=1.0
 websockets>=12.0

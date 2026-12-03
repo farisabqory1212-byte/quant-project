@@ -8,6 +8,8 @@ httpx>=0.27
 yfinance>=0.2.54
 pandas>=2.2
 numpy>=1.26
-duckdb>=1.1
+# duckdb removed (see root requirements.txt): ~100 MB installed, blew past the
+# Vercel 225 MB function bundle cap. OHLCV cache moved to stdlib SQLite in
+# backend/app/db.py (same API). Do not re-add duckdb for Vercel deploys.
 python-dotenv>=1.0
 websockets>=12.0

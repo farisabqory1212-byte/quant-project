@@ -2,7 +2,7 @@
 
 Weights use current close x qty. Returns are aligned on the common
 calendar of all stored daily closes; missing local history triggers a
-yfinance backfill into DuckDB first.
+yfinance backfill into the local SQLite store first.
 """
 import asyncio
 
