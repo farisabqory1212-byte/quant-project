@@ -1,0 +1,196 @@
+"""yfinance provider - global equities + IDX (.JK).
+
+All calls are sync (yfinance is sync) and dispatched to threads with
+asyncio.to_thread so the event loop never blocks. Every function is
+fail-loud: routers decide how to degrade.
+"""
+import asyncio
+
+import pandas as pd
+import yfinance as yf
+
+RANGE_MAP = {
+    "1D": ("1d", "5m"), "5D": ("5d", "15m"), "1M": ("1mo", "1h"),
+    "6M": ("6mo", "1d"), "YTD": ("ytd", "1d"), "1Y": ("1y", "1d"),
+    "5Y": ("5y", "1wk"), "MAX": ("max", "1mo"),
+}
+
+
+async def _t(fn, *args, **kwargs):
+    return await asyncio.to_thread(fn, *args, **kwargs)
+
+
+# ----------------------------------------------------------------- quotes ---
+
+def _quotes_sync(symbols: list[str]) -> dict:
+    df = yf.download(
+        symbols, period="5d", interval="1d", group_by="ticker",
+        auto_adjust=False, progress=False, threads=True,
+    )
+    out: dict = {}
+    for s in symbols:
+        try:
+            sub = df[s].dropna(how="all")
+            if sub.empty:
+                out[s] = None
+                continue
+            last = sub.iloc[-1]
+            prev = sub.iloc[-2] if len(sub) >= 2 else last
+            pc = float(prev["Close"]) or float(last["Close"])
+            out[s] = {
+                "symbol": s,
+                "price": round(float(last["Close"]), 4),
+                "prev_close": round(pc, 4),
+                "change": round(float(last["Close"]) - pc, 4),
+                "change_pct": round((float(last["Close"]) / pc - 1) * 100, 2) if pc else 0.0,
+                "high": round(float(last["High"]), 4),
+                "low": round(float(last["Low"]), 4),
+                "volume": float(last["Volume"]),
+                "ts": int(sub.index[-1].timestamp()),
+            }
+        except Exception:
+            out[s] = None
+    return out
+
+
+async def quotes(symbols: list[str]) -> dict:
+    symbols = [s.upper() for s in symbols]
+    return await _t(_quotes_sync, symbols)
+
+
+# ---------------------------------------------------------------- history ---
+
+def _history_sync(symbol: str, period: str, interval: str) -> list[dict]:
+    df = yf.Ticker(symbol).history(period=period, interval=interval, auto_adjust=False)
+    df = df.dropna(subset=["Close"])
+    candles = []
+    for idx, row in df.iterrows():
+        ts = int(idx.timestamp())
+        candles.append({
+            "time": ts,
+            "open": float(row["Open"]),
+            "high": float(row["High"]),
+            "low": float(row["Low"]),
+            "close": float(row["Close"]),
+            "volume": float(row["Volume"]),
+        })
+    return candles
+
+
+async def history(symbol: str, rng: str = "6M") -> tuple[list[dict], str]:
+    period, interval = RANGE_MAP.get(rng.upper(), ("6mo", "1d"))
+    candles = await _t(_history_sync, symbol.upper(), period, interval)
+    return candles, interval
+
+
+# ------------------------------------------------------------ description ---
+
+DESC_FIELDS = [
+    "longName", "shortName", "symbol", "exchange", "quoteType", "currency",
+    "country", "sector", "industry", "website", "longBusinessSummary",
+    "fullTimeEmployees", "marketCap", "trailingPE", "forwardPE", "priceToBook",
+    "dividendYield", "beta", "fiftyTwoWeekHigh", "fiftyTwoWeekLow",
+    "averageVolume", "profitMargins", "returnOnEquity", "revenueGrowth",
+]
+
+
+def _desc_sync(symbol: str) -> dict:
+    info = yf.Ticker(symbol).info or {}
+    out = {}
+    for k in DESC_FIELDS:
+        v = info.get(k)
+        if v is not None:
+            if isinstance(v, float) and pd.isna(v):
+                continue
+            out[k] = v
+    if not out:
+        raise ValueError(f"no description data for {symbol!r} (delisted or bad symbol)")
+    return out
+
+
+async def description(symbol: str) -> dict:
+    return await _t(_desc_sync, symbol.upper())
+
+
+# ----------------------------------------------------------- fundamentals ---
+
+_RATIO_FIELDS = [
+    "trailingPE", "forwardPE", "priceToBook", "dividendYield", "beta",
+    "profitMargins", "returnOnEquity", "returnOnAssets", "debtToEquity",
+    "currentRatio", "quickRatio", "revenueGrowth", "earningsGrowth",
+    "totalCash", "totalDebt", "freeCashflow", "operatingCashflow",
+]
+
+
+def _clean(v):
+    try:
+        if v is None or pd.isna(v):
+            return None
+    except (TypeError, ValueError):
+        pass
+    if isinstance(v, (int, float,)):
+        return float(v)
+    return v
+
+
+def _frame(df: pd.DataFrame, metrics: list[str]) -> dict | None:
+    if df is None or df.empty:
+        return None
+    cols = list(df.columns)
+    years = [str(getattr(c, "year", c)) for c in cols][::-1]
+    rows = []
+    for m in metrics:
+        if m not in df.index:
+            continue
+        vals = [_clean(df.loc[m, c]) for c in cols][::-1]
+        rows.append({"metric": m, "values": vals})
+    return {"years": years, "rows": rows} if rows else None
+
+
+def _fundamentals_sync(symbol: str) -> dict:
+    t = yf.Ticker(symbol)
+    info = t.info or {}
+    ratios = {k: _clean(info.get(k)) for k in _RATIO_FIELDS}
+    ratios = {k: v for k, v in ratios.items() if v is not None}
+    income = _frame(
+        t.income_stmt,
+        ["Total Revenue", "Operating Income", "Net Income", "EBITDA",
+         "Gross Profit", "Basic EPS", "Diluted EPS"],
+    )
+    balance = _frame(
+        t.balance_sheet,
+        ["Total Assets", "Total Liabilities Net Minority Interest",
+         "Stockholders Equity", "Total Debt", "Cash And Cash Equivalents"],
+    )
+    cash = _frame(
+        t.cashflow,
+        ["Operating Cash Flow", "Capital Expenditure", "Free Cash Flow"],
+    )
+    if income is None and not ratios:
+        raise ValueError(f"no fundamentals for {symbol!r}")
+    return {"ratios": ratios, "income": income, "balance": balance, "cash": cash}
+
+
+async def fundamentals(symbol: str) -> dict:
+    return await _t(_fundamentals_sync, symbol.upper())
+
+
+# ------------------------------------------------------------------- news ---
+
+def _news_sync(symbol: str, count: int) -> list[dict]:
+    items = yf.Ticker(symbol).get_news(count=count) or []
+    out = []
+    for it in items:
+        content = it.get("content", it)
+        out.append({
+            "title": content.get("title") or it.get("title", ""),
+            "source": (content.get("provider") or {}).get("displayName", it.get("publisher", "yahoo")),
+            "url": (content.get("canonicalUrl") or {}).get("url", it.get("link", "")),
+            "ts": content.get("pubDate") or content.get("providerPublishTime") or it.get("providerPublishTime"),
+            "symbol": symbol,
+        })
+    return [n for n in out if n["title"]]
+
+
+async def news(symbol: str, count: int = 12) -> list[dict]:
+    return await _t(_news_sync, symbol.upper(), count)
