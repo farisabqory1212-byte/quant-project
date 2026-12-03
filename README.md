@@ -24,7 +24,7 @@
 | Layer | Stack |
 | --- | --- |
 | Frontend | Vite · React 18 · TypeScript · Tailwind CSS · **lightweight-charts** (canvas candles) · **@tanstack/react-virtual** · zustand |
-| Backend | Python **FastAPI** · orjson · httpx (async) · websockets |
+| Backend | Python **FastAPI** · httpx (async) · websockets · stdlib JSON (numpy-aware renderer) |
 | Data (free) | **yfinance** (global equities + IDX `.JK`) · **Finnhub** news (optional key) · **FRED** macro (optional key) · **Binance public WebSocket** (crypto realtime) |
 | Storage | **SQLite (WAL)** app state + **DuckDB** columnar OHLCV for vectorized risk math |
 | Resilience | **stale-while-revalidate** TTL cache (never block on a rate limit) · single-flight background refresh · rAF-batched WS ticks · lazy-loaded function panels |
@@ -149,7 +149,7 @@ browser (Vite/React/TS/Tailwind)
   lightweight-charts canvas  |  tanstack-virtual rails
   WS /ws/stream -> buffer -> requestAnimationFrame flush (1 render/frame max)
       │ /api (proxied)                    │ /ws
-FastAPI (orjson) ──────────────────────────────
+FastAPI (stdlib json) ──────────────────────
   SWR cache   fresh→serve · stale→serve+bg-refresh · miss→single-flight fetch
   routers     quote · market(GP) · fa · macro(WEI) · screener · portfolio · watchlist
   analytics   numpy/pandas: VaR(hist+param) · CVaR · Sharpe · Sortino · MDD · beta · corr

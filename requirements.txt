@@ -2,7 +2,14 @@
 # Mirrors backend/requirements.txt minus uvicorn (no server process on serverless).
 fastapi>=0.115
 httpx>=0.27
-orjson>=3.10
+# orjson is intentionally NOT installed: the Vercel build image resolves to
+# CPython 3.15 (aarch64) where orjson only ships manylinux_2_39 wheels (the
+# image's older glibc rejects them) and its sdist needs rustc 1.95 (image
+# has 1.92) -> "[BUILD_UTILS_SPAWN_1] uv pip install exited with 1".
+# .python-version is ignored by that image, so Python 3.13 cannot be forced.
+# backend/app/responses.py renders JSON with the stdlib instead (numpy-aware).
+# Do NOT re-add orjson unless Vercel ships a compatible wheel or honors
+# .python-version again.
 yfinance>=0.2.54
 pandas>=2.2
 numpy>=1.26

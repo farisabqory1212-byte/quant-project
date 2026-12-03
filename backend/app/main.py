@@ -13,12 +13,12 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import ORJSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .cache import cache
 from .config import settings
 from .providers.binance_ws import hub
+from .responses import FastJSONResponse
 from .routers import fundamentals, macro, market, portfolio, quote, screener, stream, watchlist
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
@@ -36,7 +36,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Quant Terminal API",
     version="0.1.0",
-    default_response_class=ORJSONResponse,
+    default_response_class=FastJSONResponse,
     lifespan=lifespan,
 )
 
@@ -92,7 +92,7 @@ if os.path.isdir(DIST_DIR) and os.path.exists(os.path.join(DIST_DIR, "index.html
     @app.get("/{path:path}", include_in_schema=False)
     async def spa(path: str):
         if path.startswith(("api/", "ws")):
-            return ORJSONResponse({"detail": "Not Found"}, status_code=404)
+            return FastJSONResponse({"detail": "Not Found"}, status_code=404)
         candidate = os.path.normpath(os.path.join(DIST_DIR, path))
         if candidate.startswith(DIST_DIR) and os.path.isfile(candidate):
             return FileResponse(candidate)
