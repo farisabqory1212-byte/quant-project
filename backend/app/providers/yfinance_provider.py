@@ -5,9 +5,39 @@ asyncio.to_thread so the event loop never blocks. Every function is
 fail-loud: routers decide how to degrade.
 """
 import asyncio
+import os
 
 import pandas as pd
 import yfinance as yf
+
+
+def _cache_dir() -> str:
+    """Writable location for yfinance's TzCache/CookieCache.
+
+    On Vercel the repo FS is read-only - yfinance's default
+    ~/.cache/py-yfinance fails with "[Errno 30] Read-only file system" on
+    every request. /tmp persists for the lifetime of a warm Fluid
+    instance, so cookies fetched for Yahoo's quoteSummary endpoints are
+    reused across invocations instead of re-fetched (and re-failed) each
+    time.
+    """
+    if os.getenv("VERCEL"):
+        d = "/tmp/qtx-yf-cache"
+    else:
+        d = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+            ".yf-cache",
+        )
+    try:
+        os.makedirs(d, exist_ok=True)
+    except OSError:
+        import tempfile
+        d = os.path.join(tempfile.gettempdir(), "qtx-yf-cache")
+        os.makedirs(d, exist_ok=True)
+    return d
+
+
+yf.set_tz_cache_location(_cache_dir())
 
 RANGE_MAP = {
     "1D": ("1d", "5m"), "5D": ("5d", "15m"), "1M": ("1mo", "1h"),

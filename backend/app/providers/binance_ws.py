@@ -4,13 +4,20 @@ Connects to the combined stream endpoint with a fixed set of
 @miniTicker streams (24h rolling stats, pushed on every trade).
 Maintains `latest` snapshot and fans out to all connected frontend
 sockets. Reconnects with capped exponential backoff.
+
+Geo-blocking: `stream.binance.com` rejects connections from many
+datacenter IPs with HTTP 451 (seen on Vercel from both us-east and
+singapore regions). `data-stream.binance.vision` is Binance's official
+market-data-only mirror - same streams, no auth, NOT geo-blocked - so it
+is tried first. On failure the hub rotates through the remaining
+candidates and sticks with whichever one connects.
 """
 import asyncio
 import contextlib
 import json
 import logging
+from urllib.parse import urlsplit
 
-from websockets.exceptions import ConnectionClosed
 from websockets.client import connect
 
 log = logging.getLogger("quant.binance")
@@ -20,7 +27,21 @@ STREAMS = [
     "bnbusdt@miniTicker", "xrpusdt@miniTicker", "dogeusdt@miniTicker",
     "eurusdt@miniTicker",
 ]
-WS_URL = "wss://stream.binance.com:9443/stream?streams=" + "/".join(STREAMS)
+_COMBINED = "/stream?streams=" + "/".join(STREAMS)
+
+# First entry is the preferred endpoint; order matters on every reconnect
+# cycle after a failure (rotation) but a proven-good endpoint keeps its
+# spot because run() only rotates on exceptions.
+WS_CANDIDATES = [
+    "wss://data-stream.binance.vision:443" + _COMBINED,
+    "wss://data-stream.binance.vision:9443" + _COMBINED,
+    "wss://stream.binance.com:443" + _COMBINED,
+    "wss://stream.binance.com:9443" + _COMBINED,
+]
+
+
+def _host(url: str) -> str:
+    return urlsplit(url).netloc
 
 
 class BinanceHub:
@@ -33,20 +54,28 @@ class BinanceHub:
 
     async def run(self) -> None:
         backoff = 1.0
+        idx = 0  # current position in WS_CANDIDATES
         while True:
+            url = WS_CANDIDATES[idx]
             try:
-                async with connect(WS_URL, ping_interval=20, ping_timeout=10) as ws:
-                    log.info("binance stream connected")
+                async with connect(url, ping_interval=20, ping_timeout=10,
+                                   open_timeout=15) as ws:
+                    log.info("binance stream connected via %s", _host(url))
                     self.status = "live"
                     backoff = 1.0
                     async for raw in ws:
                         self._on_message(json.loads(raw))
                         await self._fanout()
+                    # clean close: try the same endpoint again
             except Exception as exc:
                 self.status = "reconnecting"
-                log.warning("binance stream dropped (%s); retry in %.0fs", exc, backoff)
+                log.warning(
+                    "binance stream dropped via %s (%s: %s); next endpoint in %.0fs",
+                    _host(url), type(exc).__name__, exc, backoff,
+                )
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 30)
+                idx = (idx + 1) % len(WS_CANDIDATES)
 
     def _on_message(self, msg: dict) -> None:
         data = msg.get("data") or {}
