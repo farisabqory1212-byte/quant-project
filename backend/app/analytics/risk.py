@@ -1,4 +1,6 @@
-"""Vectorized portfolio risk analytics (numpy/pandas on DuckDB frames)."""
+"""Vectorized portfolio risk analytics (numpy/pandas on SQLite frames)."""
+import math
+
 import numpy as np
 import pandas as pd
 from statistics import NormalDist
@@ -105,3 +107,86 @@ def summary(close: pd.Series, alpha: float | None = None) -> dict:
         f"var_param_{int(alpha*100)}": parametric_var(rets, alpha),
         f"cvar_{int(alpha*100)}": cvar(rets, alpha),
     }
+
+
+# ------------------------------------------------- extended stat pack ----
+
+def skewness(rets: np.ndarray) -> float | None:
+    if rets.size < 20:
+        return None
+    s = rets.std(ddof=1)
+    return _num(((rets - rets.mean()) ** 3).mean() / s**3) if s else None
+
+
+def kurtosis(rets: np.ndarray) -> float | None:
+    """Excess kurtosis (0 = normal)."""
+    if rets.size < 20:
+        return None
+    s = rets.std(ddof=1)
+    return _num(((rets - rets.mean()) ** 4).mean() / s**4 - 3.0) if s else None
+
+
+def cagr(close: pd.Series) -> float | None:
+    close = close.sort_index()
+    if len(close) < 20:
+        return None
+    years = max(len(close) / TRADING_DAYS, 1e-6)
+    total = close.iloc[-1] / close.iloc[0]
+    if total <= 0:
+        return None
+    return _num(total ** (1 / years) - 1)
+
+
+def ewma_vol(rets: np.ndarray, lam: float = 0.94, annualize: bool = True) -> list[float]:
+    """RiskMetrics EWMA volatility path (per observation)."""
+    if rets.size < 5:
+        return []
+    var = rets.var(ddof=1)
+    out = []
+    for r in rets:
+        var = lam * var + (1 - lam) * r * r
+        out.append(math.sqrt(var) * (np.sqrt(TRADING_DAYS) if annualize else 1.0))
+    return [_num(v) for v in out]
+
+
+def rolling_vol(rets: pd.Series, window: int = 30, annualize: bool = True) -> pd.Series:
+    if len(rets) < window:
+        window = max(2, len(rets))
+    rv = rets.rolling(window).std(ddof=1)
+    if annualize:
+        rv = rv * np.sqrt(TRADING_DAYS)
+    return rv
+
+
+def histogram(rets: np.ndarray, bins: int = 30) -> dict:
+    """Return histogram of daily returns in percent."""
+    if rets.size < 10:
+        return {}
+    pct = rets * 100
+    lo, hi = np.quantile(pct, [0.005, 0.995])
+    hist, edges = np.histogram(np.clip(pct, lo, hi), bins=bins)
+    return {"edges": [_num(e) for e in edges], "counts": [int(c) for c in hist]}
+
+
+def implied_return_capm(beta_vs_market: float | None, market_ann_return: float | None,
+                        rf_annual: float | None = None) -> float | None:
+    """CAPM implied (forward-looking) expected return: rf + beta*(mkt - rf)."""
+    rf = settings.rf_annual if rf_annual is None else rf_annual
+    if beta_vs_market is None or market_ann_return is None:
+        return None
+    return _num(rf + beta_vs_market * (market_ann_return - rf))
+
+
+def series_to_points(idx: pd.Index, values: np.ndarray) -> list[dict]:
+    """Downsample a (ts-indexed) series to <=160 points for charting."""
+    n = len(values)
+    if n == 0:
+        return []
+    stride = max(1, n // 160)
+    sl = slice(None, None, stride)
+    out = []
+    for ts, v in zip(idx[sl], values[sl]):
+        if v is None or (isinstance(v, float) and math.isnan(v)):
+            continue
+        out.append({"t": int(ts), "v": _num(v)})
+    return out
