@@ -6,6 +6,7 @@ fail-loud: routers decide how to degrade.
 """
 import asyncio
 import os
+import re
 
 import pandas as pd
 import yfinance as yf
@@ -45,6 +46,33 @@ RANGE_MAP = {
     "5Y": ("5y", "1wk"), "MAX": ("max", "1mo"),
 }
 
+# Crypto ticks from the Binance hub use exchange-native ids (BTCUSDT);
+# Yahoo only knows them as BTC-USD style pairs. Without this mapping every
+# click on a crypto tape item 404s on Yahoo (seen in production for SOLUSDT).
+_CRYPTO_USDT = re.compile(r"^([A-Z0-9]{2,10})USDT$")
+_CRYPTO_FX = {"EURUSDT": "EURUSD=X"}  # fiat proxy -> FX rate pair
+
+
+def yahoo_symbol(symbol: str) -> str:
+    """Map terminal symbols to Yahoo Finance symbols."""
+    s = symbol.upper()
+    if s in _CRYPTO_FX:
+        return _CRYPTO_FX[s]
+    m = _CRYPTO_USDT.match(s)
+    if m:
+        return f"{m.group(1)}-USD"
+    return s
+
+
+def _f(v, default: float = 0.0) -> float:
+    """NaN-safe float: Yahoo rows regularly carry NaN volume/high/low."""
+    try:
+        if v is None or pd.isna(v):
+            return default
+    except (TypeError, ValueError):
+        pass
+    return float(v)
+
 
 async def _t(fn, *args, **kwargs):
     return await asyncio.to_thread(fn, *args, **kwargs)
@@ -53,29 +81,31 @@ async def _t(fn, *args, **kwargs):
 # ----------------------------------------------------------------- quotes ---
 
 def _quotes_sync(symbols: list[str]) -> dict:
+    yahoo_of = {s: yahoo_symbol(s) for s in symbols}
     df = yf.download(
-        symbols, period="5d", interval="1d", group_by="ticker",
+        list(yahoo_of.values()), period="5d", interval="1d", group_by="ticker",
         auto_adjust=False, progress=False, threads=True,
     )
     out: dict = {}
-    for s in symbols:
+    for s, y in yahoo_of.items():
         try:
-            sub = df[s].dropna(how="all")
+            sub = df[y].dropna(how="all").dropna(subset=["Close"])
             if sub.empty:
                 out[s] = None
                 continue
             last = sub.iloc[-1]
             prev = sub.iloc[-2] if len(sub) >= 2 else last
-            pc = float(prev["Close"]) or float(last["Close"])
+            close = _f(last["Close"])
+            pc = _f(prev["Close"], default=close) or close
             out[s] = {
                 "symbol": s,
-                "price": round(float(last["Close"]), 4),
+                "price": round(close, 4),
                 "prev_close": round(pc, 4),
-                "change": round(float(last["Close"]) - pc, 4),
-                "change_pct": round((float(last["Close"]) / pc - 1) * 100, 2) if pc else 0.0,
-                "high": round(float(last["High"]), 4),
-                "low": round(float(last["Low"]), 4),
-                "volume": float(last["Volume"]),
+                "change": round(close - pc, 4),
+                "change_pct": round((close / pc - 1) * 100, 2) if pc else 0.0,
+                "high": round(_f(last["High"]), 4) or None,
+                "low": round(_f(last["Low"]), 4) or None,
+                "volume": _f(last["Volume"]),
                 "ts": int(sub.index[-1].timestamp()),
             }
         except Exception:
@@ -91,8 +121,10 @@ async def quotes(symbols: list[str]) -> dict:
 # ---------------------------------------------------------------- history ---
 
 def _history_sync(symbol: str, period: str, interval: str) -> list[dict]:
-    df = yf.Ticker(symbol).history(period=period, interval=interval, auto_adjust=False)
-    df = df.dropna(subset=["Close"])
+    df = yf.Ticker(yahoo_symbol(symbol)).history(
+        period=period, interval=interval, auto_adjust=False
+    )
+    df = df.dropna(subset=["Open", "High", "Low", "Close"])
     candles = []
     for idx, row in df.iterrows():
         ts = int(idx.timestamp())
@@ -102,7 +134,7 @@ def _history_sync(symbol: str, period: str, interval: str) -> list[dict]:
             "high": float(row["High"]),
             "low": float(row["Low"]),
             "close": float(row["Close"]),
-            "volume": float(row["Volume"]),
+            "volume": _f(row["Volume"]),
         })
     return candles
 
@@ -125,7 +157,7 @@ DESC_FIELDS = [
 
 
 def _desc_sync(symbol: str) -> dict:
-    info = yf.Ticker(symbol).info or {}
+    info = yf.Ticker(yahoo_symbol(symbol)).info or {}
     out = {}
     for k in DESC_FIELDS:
         v = info.get(k)
@@ -135,6 +167,7 @@ def _desc_sync(symbol: str) -> dict:
             out[k] = v
     if not out:
         raise ValueError(f"no description data for {symbol!r} (delisted or bad symbol)")
+    out["symbol"] = symbol.upper()
     return out
 
 
@@ -178,7 +211,7 @@ def _frame(df: pd.DataFrame, metrics: list[str]) -> dict | None:
 
 
 def _fundamentals_sync(symbol: str) -> dict:
-    t = yf.Ticker(symbol)
+    t = yf.Ticker(yahoo_symbol(symbol))
     info = t.info or {}
     ratios = {k: _clean(info.get(k)) for k in _RATIO_FIELDS}
     ratios = {k: v for k, v in ratios.items() if v is not None}
@@ -208,7 +241,7 @@ async def fundamentals(symbol: str) -> dict:
 # ------------------------------------------------------------------- news ---
 
 def _news_sync(symbol: str, count: int) -> list[dict]:
-    items = yf.Ticker(symbol).get_news(count=count) or []
+    items = yf.Ticker(yahoo_symbol(symbol)).get_news(count=count) or []
     out = []
     for it in items:
         content = it.get("content", it)
