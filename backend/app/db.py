@@ -65,9 +65,23 @@ def sqlite() -> sqlite3.Connection:
         conn.execute("PRAGMA synchronous=NORMAL;")
         conn.execute("PRAGMA busy_timeout=5000;")
         conn.executescript(SQLITE_SCHEMA)
+        _migrate(conn)
         conn.commit()
         _local.sq = conn
     return _local.sq
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Additive migrations - safe to run on every cold start."""
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(watchlist)")}
+    for col, ddl in (
+        ("pinned", "INTEGER DEFAULT 0"),
+        ("flagged", "INTEGER DEFAULT 0"),
+        ("grp", "TEXT DEFAULT ''"),
+        ("note", "TEXT DEFAULT ''"),
+    ):
+        if col not in cols:
+            conn.execute(f"ALTER TABLE watchlist ADD COLUMN {col} {ddl}")
 
 
 # ---------------------------------------------------------------- SQLite ---
@@ -75,6 +89,26 @@ def sqlite() -> sqlite3.Connection:
 def watchlist_symbols() -> list[str]:
     rows = sqlite().execute("SELECT symbol FROM watchlist ORDER BY sort, added_at").fetchall()
     return [r[0] for r in rows]
+
+
+def watchlist_rows() -> list[dict]:
+    """Full watchlist with meta (pin/flag/group), pinned & flagged first."""
+    rows = sqlite().execute(
+        "SELECT symbol, sort, pinned, flagged, grp, note, added_at FROM watchlist "
+        "ORDER BY pinned DESC, flagged DESC, sort, added_at"
+    ).fetchall()
+    return [
+        {
+            "symbol": r[0],
+            "sort": r[1],
+            "pinned": bool(r[2]),
+            "flagged": bool(r[3]),
+            "grp": r[4] or "",
+            "note": r[5] or "",
+            "added_at": r[6],
+        }
+        for r in rows
+    ]
 
 
 def watchlist_add(symbol: str) -> None:
@@ -86,6 +120,61 @@ def watchlist_add(symbol: str) -> None:
 def watchlist_remove(symbol: str) -> None:
     with _write_lock:
         sqlite().execute("DELETE FROM watchlist WHERE symbol = ?", (symbol.upper(),))
+        sqlite().commit()
+
+
+def watchlist_update(symbol: str, fields: dict) -> bool:
+    """Patch meta columns (pinned/flagged/grp/note/sort) for one symbol."""
+    allowed = {"pinned", "flagged", "grp", "note", "sort"}
+    sets = {k: v for k, v in fields.items() if k in allowed}
+    if not sets:
+        return False
+    clause = ", ".join(f"{k} = ?" for k in sets)
+    with _write_lock:
+        cur = sqlite().execute(
+            f"UPDATE watchlist SET {clause} WHERE symbol = ?",
+            (*sets.values(), symbol.upper()),
+        )
+        sqlite().commit()
+        return cur.rowcount > 0
+
+
+def watchlist_replace(entries: list[dict]) -> int:
+    """Full replace - used by client-side persistence sync."""
+    with _write_lock:
+        conn = sqlite()
+        conn.execute("DELETE FROM watchlist")
+        for i, e in enumerate(entries):
+            conn.execute(
+                "INSERT OR IGNORE INTO watchlist(symbol, sort, pinned, flagged, grp, note) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    str(e.get("symbol", "")).upper(),
+                    e.get("sort", i),
+                    1 if e.get("pinned") else 0,
+                    1 if e.get("flagged") else 0,
+                    str(e.get("grp") or ""),
+                    str(e.get("note") or ""),
+                ),
+            )
+        conn.commit()
+    return len(entries)
+
+
+# -------------------------------------------------------------- settings ---
+
+def settings_get(key: str) -> str | None:
+    row = sqlite().execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+    return row[0] if row else None
+
+
+def settings_set(key: str, value: str | None) -> None:
+    with _write_lock:
+        sqlite().execute(
+            "INSERT INTO settings(key, value) VALUES (?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (key, value),
+        )
         sqlite().commit()
 
 

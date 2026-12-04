@@ -40,6 +40,33 @@ def _cache_dir() -> str:
 
 yf.set_tz_cache_location(_cache_dir())
 
+
+def _harden_tz_cache() -> None:
+    """Widen the tz-cache write window for concurrent serverless requests.
+
+    yfinance's TzCache is a peewee SQLite DB (tkr-tz.db) that every download
+    thread touches on first sight of a symbol. Concurrent API requests on
+    Vercel (screener builds, watchlist quote batches, search previews - each
+    with yfinance-internal threads) raced on it with peewee's default 5 s
+    busy timeout, surfacing as OperationalError('database is locked') and
+    killing whole quote batches. Swap in the same WAL SqliteDatabase with a
+    30 s busy timeout BEFORE the first yfinance call; best-effort by design.
+    """
+    try:
+        from yfinance import cache as _yfc
+
+        if _yfc._TzDBManager._db is None:
+            _yfc._TzDBManager._db = _yfc._peewee.SqliteDatabase(
+                os.path.join(_cache_dir(), "tkr-tz.db"),
+                pragmas={"journal_mode": "wal", "cache_size": -64, "busy_timeout": 30000},
+                timeout=30,
+            )
+    except Exception:
+        pass  # yfinance recreates its own cache if this ever fails
+
+
+_harden_tz_cache()
+
 RANGE_MAP = {
     "1D": ("1d", "5m"), "5D": ("5d", "15m"), "1M": ("1mo", "1h"),
     "6M": ("6mo", "1d"), "YTD": ("ytd", "1d"), "1Y": ("1y", "1d"),

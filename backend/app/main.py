@@ -19,7 +19,20 @@ from .cache import cache
 from .config import settings
 from .providers.binance_ws import hub
 from .responses import FastJSONResponse
-from .routers import fundamentals, macro, market, portfolio, quote, screener, stream, watchlist
+from .routers import (
+    analytics,
+    fundamentals,
+    macro,
+    market,
+    options,
+    portfolio,
+    quote,
+    rates,
+    screener,
+    search,
+    stream,
+    watchlist,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 log = logging.getLogger("quant")
@@ -57,7 +70,9 @@ async def timing(request: Request, call_next):
 
 
 for router in (
-    quote.router, market.router, fundamentals.router, macro.router,
+    quote.router, market.router, search.router, options.router,
+    analytics.router, rates.router,
+    fundamentals.router, macro.router,
     screener.router, portfolio.router, watchlist.router, stream.router,
 ):
     app.include_router(router)
@@ -73,6 +88,32 @@ async def health():
         "fred_configured": bool(settings.fred_api_key),
         "finnhub_configured": bool(settings.finnhub_api_key),
     }
+
+
+# --------------------------------------------------- UI state persistence ---
+# Best-effort cross-device persistence of the terminal selection. The
+# frontend mirrors everything in localStorage first; this endpoint keeps
+# the backend store in the loop when one is available.
+
+from pydantic import BaseModel  # noqa: E402
+
+from .db import settings_get, settings_set  # noqa: E402
+from .utils import envelope  # noqa: E402
+
+
+class SettingIn(BaseModel):
+    value: str
+
+
+@app.get("/api/settings/{key}")
+async def get_setting(key: str):
+    return envelope({"key": key, "value": settings_get(key)})
+
+
+@app.put("/api/settings/{key}")
+async def put_setting(key: str, payload: SettingIn):
+    settings_set(key, payload.value[:20000])
+    return envelope({"ok": True, "key": key})
 
 
 # --------------------------------------------------------- static frontend ---

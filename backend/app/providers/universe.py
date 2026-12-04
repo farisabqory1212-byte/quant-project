@@ -1,7 +1,9 @@
-"""Default screener universe: US mega caps + IDX blue chips.
+"""Default screener universe + offline symbol catalog for instant search.
 
-Kept deliberately small (~52 names) so the whole snapshot can be
-built and refreshed inside free-tier rate limits.
+CATALOG feeds the search API as a zero-latency fallback whenever the
+Yahoo search upstream is slow or unreachable (serverless egress), and
+seed results while keystrokes debounce. Kept small enough to stay free
+of any storage or rate-limit concerns (~130 names across 6 classes).
 """
 
 US = {
@@ -31,3 +33,67 @@ IDX = {
 UNIVERSE: dict[str, str] = {**US, **IDX}
 
 BENCHMARK = "^GSPC"
+
+# ------------------------------------------------------------- catalog ----
+
+def _c(cls: str, exch: str, d: dict[str, str]) -> list[dict]:
+    return [
+        {"symbol": s, "name": n, "exchange": exch, "asset_class": cls}
+        for s, n in d.items()
+    ]
+
+
+CATALOG: list[dict] = [
+    *_c("stocks", "NASDAQ", {**US}),
+    *_c("stocks", "IDX", {**IDX}),
+    *_c("etfs", "NYSE ARKA", {
+        "SPY": "SPDR S&P 500 ETF", "QQQ": "Invesco QQQ Trust",
+        "VTI": "Vanguard Total Stock Market", "VOO": "Vanguard S&P 500",
+        "IWM": "iShares Russell 2000", "EEM": "iShares MSCI Emerging Mkts",
+        "TLT": "iShares 20+ Yr Treasury", "ARKK": "ARK Innovation ETF",
+        "EIDO": "iShares MSCI Indonesia", "VWRA": "Vanguard FTSE All-World",
+    }),
+    *_c("crypto", "BINANCE", {
+        "BTC-USD": "Bitcoin USD", "ETH-USD": "Ethereum USD",
+        "SOL-USD": "Solana USD", "BNB-USD": "BNB USD",
+        "XRP-USD": "XRP USD", "ADA-USD": "Cardano USD",
+        "DOGE-USD": "Dogecoin USD", "AVAX-USD": "Avalanche USD",
+    }),
+    *_c("forex", "FX", {
+        "EURUSD=X": "Euro / US Dollar", "GBPUSD=X": "British Pound / USD",
+        "USDJPY=X": "US Dollar / Japanese Yen", "AUDUSD=X": "Australian Dollar / USD",
+        "USDIDR=X": "US Dollar / Rupiah", "USDCNY=X": "US Dollar / Yuan",
+        "USDSGD=X": "US Dollar / Singapore Dollar", "EURGBP=X": "Euro / British Pound",
+    }),
+    *_c("indices", "CBOE", {
+        "^GSPC": "S&P 500 Index", "^IXIC": "NASDAQ Composite",
+        "^DJI": "Dow Jones Industrial", "^VIX": "CBOE Volatility Index",
+        "^JKSE": "IDX Composite", "^FTSE": "FTSE 100",
+        "^N225": "Nikkei 225", "^HSI": "Hang Seng Index",
+        "^GDAXI": "DAX Index", "^STOXX50E": "Euro Stoxx 50",
+    }),
+    *_c("commodities", "COMEX/NYMEX", {
+        "GC=F": "Gold Futures", "SI=F": "Silver Futures",
+        "CL=F": "WTI Crude Oil Futures", "NG=F": "Natural Gas Futures",
+        "HG=F": "Copper Futures", "PL=F": "Platinum Futures",
+        "ZW=F": "Wheat Futures", "KC=F": "Coffee Futures",
+        "CT=F": "Cotton Futures", "PA=F": "Palladium Futures",
+    }),
+]
+
+CATALOG_BY_SYMBOL: dict[str, dict] = {c["symbol"]: c for c in CATALOG}
+
+ASSET_CLASSES = ("stocks", "etfs", "crypto", "forex", "indices", "commodities")
+
+# Yahoo quoteType -> terminal asset class
+QUOTE_TYPE_CLASS = {
+    "EQUITY": "stocks",
+    "ETF": "etfs",
+    "MUTUALFUND": "etfs",
+    "INDEX": "indices",
+    "CURRENCY": "forex",
+    "CRYPTOCURRENCY": "crypto",
+    "FUTURE": "commodities",
+    "COMMODITY": "commodities",
+    "OPTION": "options",
+}
