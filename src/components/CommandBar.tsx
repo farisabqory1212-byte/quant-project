@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useTerminal } from "../store/terminal";
 import { VERB_LIST } from "../lib/commands";
 
@@ -12,16 +12,8 @@ export default function CommandBar() {
   const inputRef = useRef<HTMLInputElement>(null);
   const { exec, cmdMsg, history, watchlist } = useTerminal();
 
-  useEffect(() => {
-    const focus = (e: KeyboardEvent) => {
-      if (e.key === "/" && document.activeElement !== inputRef.current) {
-        e.preventDefault();
-        inputRef.current?.focus();
-      }
-    };
-    window.addEventListener("keydown", focus);
-    return () => window.removeEventListener("keydown", focus);
-  }, []);
+  // "/" now belongs to the search palette (TradingView convention); the
+  // command line is reachable via click/Tab. No global hotkey here.
 
   const suggestions = (() => {
     const v = value.trim().toUpperCase();
@@ -65,6 +57,13 @@ export default function CommandBar() {
     <div className="flex items-center gap-3 border-b border-obsidian-line bg-obsidian-panel px-3 py-1.5">
       <span className="select-none text-term font-semibold">●</span>
       <span className="select-none text-amber font-semibold tracking-widest">QUANT//TERMINAL</span>
+      <button
+        onClick={() => useTerminal.getState().openPalette(true)}
+        className="ml-2 shrink-0 border border-obsidian-line px-2 py-0.5 text-2xs uppercase tracking-wider text-ink-mid hover:border-term/60 hover:text-term"
+        title="Instant symbol search (Ctrl+K / /)"
+      >
+        SEARCH <kbd className="text-2xs text-ink-low">Ctrl+K</kbd>
+      </button>
       <div className="relative ml-2 flex flex-1 items-center">
         <span className="mr-2 select-none text-term font-bold">&gt;</span>
         <input
@@ -74,7 +73,7 @@ export default function CommandBar() {
           onKeyDown={onKeyDown}
           spellCheck={false}
           autoComplete="off"
-          placeholder="AAPL DES · GP BBCA.JK · WEI · PORT ADD AAPL 100 190 · NEWS TSLA · SCR tech · HELP   ( / to focus )"
+          placeholder="AAPL DES · GP BBCA.JK · OPT TSLA · SIM · AN · WEI · PORT ADD AAPL 100 190 · HELP   ( Ctrl+K to search )"
           className="num w-full bg-transparent text-sm text-ink-hi caret-amber outline-none placeholder:text-ink-low"
         />
         {suggestions.length > 0 && (
