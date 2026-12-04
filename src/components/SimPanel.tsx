@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTerminal } from "../store/terminal";
 import * as api from "../api/client";
 import { fanChart, histogram as histogramSvg } from "../lib/charts";
