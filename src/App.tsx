@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect } from "react";
 import CommandBar from "./components/CommandBar";
+import CommandPalette from "./components/CommandPalette";
 import TickerTape from "./components/TickerTape";
 import Watchlist from "./components/Watchlist";
 import ChartPanel from "./components/ChartPanel";
@@ -15,11 +16,17 @@ const MacroPanel = lazy(() => import("./components/MacroPanel"));
 const PortfolioPanel = lazy(() => import("./components/PortfolioPanel"));
 const ScreenerPanel = lazy(() => import("./components/ScreenerPanel"));
 const HelpPanel = lazy(() => import("./components/HelpPanel"));
+const OptionsPanel = lazy(() => import("./components/OptionsPanel"));
+const SimPanel = lazy(() => import("./components/SimPanel"));
+const AnalyticsPanel = lazy(() => import("./components/AnalyticsPanel"));
 
 const TABS: { id: ViewId; label: string }[] = [
   { id: "DES", label: "DES" },
   { id: "FA", label: "FA" },
   { id: "CHART", label: "GP" },
+  { id: "OPT", label: "OPT" },
+  { id: "SIM", label: "SIM" },
+  { id: "AN", label: "AN" },
   { id: "NEWS", label: "NEWS" },
   { id: "PORT", label: "PORT" },
   { id: "WEI", label: "WEI" },
@@ -46,6 +53,12 @@ function ActivePanel() {
       return <PortfolioPanel />;
     case "SCR":
       return <ScreenerPanel />;
+    case "OPT":
+      return <OptionsPanel />;
+    case "SIM":
+      return <SimPanel />;
+    case "AN":
+      return <AnalyticsPanel />;
     case "HELP":
       return <HelpPanel />;
     default:
@@ -86,7 +99,7 @@ export default function App() {
                 <button
                   key={t.id}
                   onClick={() => setView(t.id)}
-                  className={`border-r border-obsidian-line px-3 py-1 text-2xs uppercase tracking-widest ${
+                  className={`border-r border-obsidian-line px-2.5 py-1 text-2xs uppercase tracking-widest ${
                     view === t.id
                       ? "bg-obsidian-elev text-amber shadow-[inset_0_-2px_0_0_#FFB300]"
                       : "text-ink-low hover:text-ink-mid"
@@ -95,9 +108,16 @@ export default function App() {
                   {t.label}
                 </button>
               ))}
-              <span className="px-3 text-2xs text-ink-low">
+              <span className="hidden px-3 text-2xs text-ink-low md:inline">
                 {chartFull ? "GP FULLSCREEN — pick a tab to dock a function" : "FUNCTION DOCK"}
               </span>
+              <button
+                onClick={() => useTerminal.getState().openPalette(true)}
+                className="ml-auto mr-2 border border-obsidian-line px-2 py-0.5 text-2xs text-ink-low hover:border-term/60 hover:text-term"
+                title="Instant symbol search"
+              >
+                SEARCH <span className="text-ink-low">Ctrl+K</span>
+              </button>
             </div>
             {chartFull ? (
               <div className="flex min-h-0 flex-1 flex-col">
@@ -115,6 +135,7 @@ export default function App() {
       </main>
 
       <StatusBar />
+      <CommandPalette />
     </div>
   );
 }

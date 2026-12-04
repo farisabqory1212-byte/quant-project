@@ -1,4 +1,4 @@
-export type Verb = "DES" | "FA" | "GP" | "WEI" | "PORT" | "NEWS" | "SCR" | "HELP" | "WATCH";
+export type Verb = "DES" | "FA" | "GP" | "WEI" | "PORT" | "NEWS" | "SCR" | "HELP" | "WATCH" | "OPT" | "SIM" | "AN" | "MC" | "ANALYTICS";
 
 export interface Command {
   verb: Verb;
@@ -10,6 +10,7 @@ export interface Command {
 
 const VERBS = new Set([
   "DES", "FA", "GP", "WEI", "PORT", "NEWS", "SCR", "SCREENER", "HELP", "WATCH", "?",
+  "OPT", "SIM", "MC", "AN", "ANALYTICS",
 ]);
 const TICKER_RE = /^[A-Z0-9.\-^]{1,12}$/;
 const SUBS = new Set(["ADD", "DEL", "CLEAR"]);
@@ -18,6 +19,9 @@ const SUBS = new Set(["ADD", "DEL", "CLEAR"]);
  * Command grammar (order-free, Bloomberg-style):
  *   AAPL DES | DES AAPL     ticker + verb, either order
  *   GP BBCA.JK | BBCA.JK GP chart
+ *   OPT AAPL | AAPL OPT     options chain + IV surface
+ *   SIM | SIM NVDA          Monte Carlo simulation (GBM/Heston/Merton/GARCH/OU)
+ *   AN | AN MSFT            statistical analytics pack
  *   WEI                     macro dashboard
  *   PORT                    portfolio risk
  *   PORT ADD AAPL 100 150.5 | PORT DEL AAPL | PORT CLEAR
@@ -61,6 +65,11 @@ export const VIEW_FOR_VERB: Record<Verb, string> = {
   DES: "DES",
   FA: "FA",
   GP: "CHART",
+  OPT: "OPT",
+  SIM: "SIM",
+  MC: "SIM",
+  AN: "AN",
+  ANALYTICS: "AN",
   WEI: "WEI",
   PORT: "PORT",
   NEWS: "NEWS",
@@ -69,4 +78,4 @@ export const VIEW_FOR_VERB: Record<Verb, string> = {
   WATCH: "DES",
 };
 
-export const VERB_LIST = ["DES", "FA", "GP", "WEI", "PORT", "NEWS", "SCR", "WATCH", "HELP"];
+export const VERB_LIST = ["DES", "FA", "GP", "OPT", "SIM", "AN", "WEI", "PORT", "NEWS", "SCR", "WATCH", "HELP"];

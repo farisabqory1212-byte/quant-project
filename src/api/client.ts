@@ -32,4 +32,18 @@ export const post = <T,>(path: string, body: unknown) =>
     body: JSON.stringify(body),
   });
 
+export const put = <T,>(path: string, body: unknown) =>
+  request<T>(path, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+export const patch = <T,>(path: string, body: unknown) =>
+  request<T>(path, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
 export const del = <T,>(path: string) => request<T>(path, { method: "DELETE" });
