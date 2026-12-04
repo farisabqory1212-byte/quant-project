@@ -58,6 +58,7 @@ export function bsm(
   return {
     price,
     delta,
+    gamma,
     theta: theta / 365,
     vega,
     rho: rho / 100,
