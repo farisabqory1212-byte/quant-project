@@ -20,18 +20,18 @@ const OptionsPanel = lazy(() => import("./components/OptionsPanel"));
 const SimPanel = lazy(() => import("./components/SimPanel"));
 const AnalyticsPanel = lazy(() => import("./components/AnalyticsPanel"));
 
-const TABS: { id: ViewId; label: string }[] = [
-  { id: "DES", label: "DES" },
-  { id: "FA", label: "FA" },
-  { id: "CHART", label: "GP" },
-  { id: "OPT", label: "OPT" },
-  { id: "SIM", label: "SIM" },
-  { id: "AN", label: "AN" },
-  { id: "NEWS", label: "NEWS" },
-  { id: "PORT", label: "PORT" },
-  { id: "WEI", label: "WEI" },
-  { id: "SCR", label: "SCR" },
-  { id: "HELP", label: "HELP" },
+const TABS: { id: ViewId; label: string; hint: string }[] = [
+  { id: "DES", label: "DES", hint: "Security description & key stats" },
+  { id: "FA", label: "FA", hint: "Fundamentals: ratios + annual statements" },
+  { id: "CHART", label: "GP", hint: "Full-page chart: candles, EMA/SMA/BB, RSI" },
+  { id: "OPT", label: "OPT", hint: "Options chain, IV smile, 3D vol surface, Greeks" },
+  { id: "SIM", label: "SIM", hint: "Monte Carlo: GBM / Heston / Merton / GARCH / OU" },
+  { id: "AN", label: "AN", hint: "Analytics: CAGR, vol paths, VaR/CVaR, CAPM" },
+  { id: "NEWS", label: "NEWS", hint: "Company headlines" },
+  { id: "PORT", label: "PORT", hint: "Portfolio risk + Markowitz optimization" },
+  { id: "WEI", label: "WEI", hint: "World economic indicators (FRED)" },
+  { id: "SCR", label: "SCR", hint: "Screener" },
+  { id: "HELP", label: "HELP", hint: "Command reference" },
 ];
 
 function Loading() {
@@ -87,48 +87,40 @@ export default function App() {
         <Watchlist />
 
         <section className="flex min-h-0 flex-col">
-          {!chartFull && (
-            <div className="h-[44%] min-h-0">
-              <ChartPanel full={false} />
-            </div>
-          )}
-          <div className={`flex min-h-0 flex-1 flex-col ${chartFull ? "" : "border-t-2 border-amber-dim/40"}`}>
-            {/* function dock tabs */}
-            <div className="flex items-center border-b border-obsidian-line bg-obsidian-panel">
-              {TABS.map((t) => (
-                <button
-                  key={t.id}
-                  onClick={() => setView(t.id)}
-                  className={`border-r border-obsidian-line px-2.5 py-1 text-2xs uppercase tracking-widest ${
-                    view === t.id
-                      ? "bg-obsidian-elev text-amber shadow-[inset_0_-2px_0_0_#FFB300]"
-                      : "text-ink-low hover:text-ink-mid"
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-              <span className="hidden px-3 text-2xs text-ink-low md:inline">
-                {chartFull ? "GP FULLSCREEN — pick a tab to dock a function" : "FUNCTION DOCK"}
-              </span>
+          {/* module tabs — every function opens as its own FULL PAGE; GP is the chart page */}
+          <div className="flex items-center border-b border-obsidian-line bg-obsidian-panel">
+            {TABS.map((t) => (
               <button
-                onClick={() => useTerminal.getState().openPalette(true)}
-                className="ml-auto mr-2 border border-obsidian-line px-2 py-0.5 text-2xs text-ink-low hover:border-term/60 hover:text-term"
-                title="Instant symbol search"
+                key={t.id}
+                onClick={() => setView(t.id)}
+                title={t.hint}
+                className={`border-r border-obsidian-line px-2.5 py-1 text-2xs uppercase tracking-widest ${
+                  view === t.id
+                    ? "bg-obsidian-elev text-amber shadow-[inset_0_-2px_0_0_#FFB300]"
+                    : "text-ink-low hover:text-ink-mid"
+                }`}
               >
-                SEARCH <span className="text-ink-low">Ctrl+K</span>
+                {t.label}
               </button>
-            </div>
+            ))}
+            <span className="hidden px-3 text-2xs text-ink-low md:inline">
+              {chartFull ? "GP — FULL-PAGE CHART" : "FULL-PAGE MODULE — GP = CHART"}
+            </span>
+            <button
+              onClick={() => useTerminal.getState().openPalette(true)}
+              className="ml-auto mr-2 border border-obsidian-line px-2 py-0.5 text-2xs text-ink-low hover:border-term/60 hover:text-term"
+              title="Instant symbol search"
+            >
+              SEARCH <span className="text-ink-low">Ctrl+K</span>
+            </button>
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col">
             {chartFull ? (
-              <div className="flex min-h-0 flex-1 flex-col">
-                <ChartPanel full />
-              </div>
+              <ChartPanel full />
             ) : (
-              <div className="flex min-h-0 flex-1 flex-col">
-                <Suspense fallback={<Loading />}>
-                  <ActivePanel />
-                </Suspense>
-              </div>
+              <Suspense fallback={<Loading />}>
+                <ActivePanel />
+              </Suspense>
             )}
           </div>
         </section>

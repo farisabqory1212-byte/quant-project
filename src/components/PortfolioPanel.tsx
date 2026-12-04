@@ -70,7 +70,7 @@ export default function PortfolioPanel() {
     if (!opt.data || !frontierRef.current) return;
     const el = frontierRef.current;
     const W = el.clientWidth || 420;
-    const H = 200;
+    const H = Math.max(200, el.clientHeight || 200);
     el.setAttribute("viewBox", `0 0 ${W} ${H}`);
     const pts = opt.data.frontier.filter((p) => isFinite(p.risk_pct) && isFinite(p.return_pct));
     if (pts.length < 2) return;
@@ -321,7 +321,7 @@ export default function PortfolioPanel() {
           )}
           {opt.data && (
             <div className="flex flex-wrap gap-4">
-              <svg ref={frontierRef} className="h-[200px] w-full max-w-md" />
+              <svg ref={frontierRef} className="h-[260px] w-full max-w-2xl lg:h-[320px]" />
               <div className="min-w-[260px] flex-1">
                 <OptTable title="Max Sharpe (tangency)" block={opt.data.max_sharpe} cls="text-amber" />
                 <OptTable title="Min Volatility" block={opt.data.min_vol} cls="text-term" />

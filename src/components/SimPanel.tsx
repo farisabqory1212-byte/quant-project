@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTerminal } from "../store/terminal";
 import * as api from "../api/client";
 import { fanChart, histogram as histogramSvg } from "../lib/charts";
@@ -249,11 +249,11 @@ export default function SimPanel() {
             <div className="px-2 pt-1 text-2xs uppercase tracking-widest text-ink-low">
               Fan chart — P5-P95 shaded · P25-P75 darker · median (amber)
             </div>
-            <svg ref={fanRef} className="min-h-0 flex-1" />
+            <svg ref={fanRef} className="min-h-[220px] flex-[3]" />
             <div className="px-2 pt-1 text-2xs uppercase tracking-widest text-ink-low">
               Terminal distribution · {data.horizon_days}d
             </div>
-            <svg ref={histRef} className="h-[150px] shrink-0" />
+            <svg ref={histRef} className="min-h-[150px] flex-[2]" />
           </div>
 
           {/* right: params + risk */}

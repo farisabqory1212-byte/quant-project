@@ -20,6 +20,7 @@ const COMMANDS: [string, string][] = [
 ];
 
 const PANELS: [string, string][] = [
+  ["Full-page modules", "Every tab opens its own full-height page — OPT, SIM, AN, PORT, DES, FA, NEWS, WEI, SCR, HELP each get the whole content area; GP switches to the full-page chart"],
   ["SEARCH palette", "Debounced Yahoo search across Stocks/ETFs/Crypto/Forex/Indices/Commodities with live price preview; ENTER loads the ticker across all modules, + adds it to the watchlist"],
   ["WATCHLIST rail", "Pin (▪) to top, flag (●), group chips, per-row sparkline, live price + change; CSV export; list persists locally and re-syncs the backend after cold starts"],
   ["OPT", "Around-the-money chain with engine-computed BSM Greeks, IV smile per expiry, pseudo-3D volatility surface (moneyness × expiry), instant Greeks calculator (BSM + CRR American binomial)"],

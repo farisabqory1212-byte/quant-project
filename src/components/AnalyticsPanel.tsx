@@ -145,15 +145,17 @@ export default function AnalyticsPanel() {
         <Metric label="N Obs" value={String(data.n_obs)} />
       </div>
 
-      <div className="px-2 pt-2 text-2xs uppercase tracking-widest text-ink-low">
-        Volatility — rolling 30d (cyan) vs EWMA λ=0.94 (amber, RiskMetrics), annualized
-      </div>
-      <svg ref={volRef} className="h-[190px] shrink-0 px-1" />
+      <div className="flex min-h-[320px] flex-1 flex-col px-1">
+        <div className="px-1 pt-2 text-2xs uppercase tracking-widest text-ink-low">
+          Volatility — rolling 30d (cyan) vs EWMA λ=0.94 (amber, RiskMetrics), annualized
+        </div>
+        <svg ref={volRef} className="min-h-[190px] flex-[3]" />
 
-      <div className="px-2 pt-1 text-2xs uppercase tracking-widest text-ink-low">
-        Daily return distribution (clipped P0.5-P99.5)
+        <div className="px-1 pt-1 text-2xs uppercase tracking-widest text-ink-low">
+          Daily return distribution (clipped P0.5-P99.5)
+        </div>
+        <svg ref={histRef} className="min-h-[150px] flex-[2] pb-1" />
       </div>
-      <svg ref={histRef} className="h-[150px] shrink-0 px-1" />
     </div>
   );
 }

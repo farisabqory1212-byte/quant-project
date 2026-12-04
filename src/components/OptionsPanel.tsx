@@ -234,7 +234,7 @@ function SmileView({ resp, loading }: { resp: SmileResp | null; loading: boolean
     if (!resp || !ref.current) return;
     const el = ref.current;
     const W = el.clientWidth || 520;
-    const H = 240;
+    const H = Math.max(240, el.clientHeight || 240);
     el.setAttribute("viewBox", `0 0 ${W} ${H}`);
     const M = { l: 40, r: 12, t: 12, b: 22 };
     const strikes = resp.strikes;
