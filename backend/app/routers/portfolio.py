@@ -47,8 +47,10 @@ async def _compute_risk() -> dict:
     symbols = sorted({p["symbol"] for p in pos})
     closes = {s: await _ensure_history(s) for s in symbols}
 
-    # align on common calendar
-    frame = pd.DataFrame(closes).dropna()
+    # align on the union calendar with last-price carry-forward (US + IDX
+    # daily bars have disjoint session timestamps - a plain dropna() would
+    # delete every row for mixed portfolios)
+    frame = pd.DataFrame(closes).sort_index().dropna(how="all").ffill().dropna()
     if len(frame) < 30:
         raise HTTPException(502, "not enough overlapping history for portfolio")
 
